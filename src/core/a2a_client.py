@@ -15,11 +15,21 @@ def get_id_token(target_url: str) -> Optional[str]:
     except Exception:
         return None
 
+def resolve_cloud_run_service_name(agent_name: str, prefix: str = "") -> str:
+    """Resolves the Cloud Run service name matching terraform/main.tf and deploy.sh."""
+    prefix = prefix or settings.A2A_PREFIX
+    from src.core.registry import registry
+    agent_info = registry.get_agent(agent_name)
+    if agent_info and agent_info.script_path:
+        slug = os.path.splitext(os.path.basename(agent_info.script_path))[0].replace("_", "-")
+    else:
+        slug = re.sub(r'(?<!^)(?=[A-Z])', '-', agent_name).lower().replace("_", "-")
+    return f"{prefix}-{slug}"
+
 def get_cloud_run_service_url(agent_name: str) -> Optional[str]:
     """Dynamically queries GCP Cloud Run API v2 to get target agent URI if in GCP."""
     project_id = settings.GOOGLE_CLOUD_PROJECT
     region = settings.GOOGLE_CLOUD_LOCATION
-    prefix = settings.A2A_PREFIX
 
     if not project_id:
         return None
@@ -31,8 +41,7 @@ def get_cloud_run_service_url(agent_name: str) -> Optional[str]:
         auth_req = google.auth.transport.requests.Request()
         credentials.before_request(auth_req, "GET", "https://run.googleapis.com", {})
 
-        kebab_name = re.sub(r'(?<!^)(?=[A-Z])', '-', agent_name).lower().replace("_", "-")
-        service_name = f"{prefix}-{kebab_name}"
+        service_name = resolve_cloud_run_service_name(agent_name)
 
         api_url = f"https://run.googleapis.com/v2/projects/{project_id}/locations/{region}/services/{service_name}"
         headers = {
